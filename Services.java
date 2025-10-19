@@ -7,77 +7,63 @@ import java.time.LocalDate;
 
 public class Services {
 
+    public static void reporteHorastrabajadas() {
+        List<RegistroTurno> turnos = getTurnosSinAusencia(getTurnos());
+        Map<String, List<Integer>> horasPorEmpleado = agruparPor(
+                getTurnos(),
+                RegistroTurno::empleadoId,
+                turno -> turno.horas());
+
+        System.out.println("\n1. Reporte de Horas Trabajadas:");
+        horasPorEmpleado.forEach((id, horas) -> {
+            int totalHoras = horas.stream().mapToInt(Integer::intValue).sum();
+            System.out.println("ID: " + id + ", Total Horas: " + totalHoras);
+        });
+
+    }
+
     public static void test() {
-        // Map<String, List<Empleado>> agrupadosPorId = agruparPor(getEmpleados(),
-        // Empleado::area);
-        // System.out.println("\nAgrupados por ID:");
-        // agrupadosPorId.forEach((area, empleadosArea) -> System.out.println(id + ": "
-        // + empleadosArea));
-
-        // Map<String, List<RegistroTurno>> turnosporId = agruparPor(getTurnos(),
-        // RegistroTurno::empleadoId);
-        // turnosporId.forEach((id, ) -> );
-
-        Map<Area, String[]> agrupadosPorArea = agruparPor(getEmpleados(), Empleado::area, Empleado::nombre);
-        System.out.println("\nAgrupados por Area (con nombres):");
-        for (Map.Entry<Area, String[]> entry : agrupadosPorArea.entrySet()) {
-            System.out.println(entry.getKey() + ": " + Arrays.toString(entry.getValue())); // Usamos Arrays.toString
-        }
-
-        Map<Area, String[]> agrupadosPorHoras = agruparPor(getEmpleados(), Empleado::area, Empleado::nombre);
-        System.out.println("\nAgrupados por Area (con nombres):");
-        for (Map.Entry<Area, String[]> entry : agrupadosPorArea.entrySet()) {
-            System.out.println(entry.getKey() + ": " + Arrays.toString(entry.getValue())); // Usamos Arrays.toString
-        }
-
-        Map<Double, String[]> agrupadosPorSalario = agruparPor(getEmpleados(), Empleado::salarioBaseHora,
-                Empleado::nombre);
-
-        // Agrupar por empleadoId y sumar las horas
-        Map<String, String[]> horasPorEmpleado = agruparPor(
+        // Agrupar por empleadoId y obtener una lista de horas
+        Map<String, List<Integer>> horasPorEmpleado = agruparPor(
                 getTurnos(), // Lista de turnos
-                RegistroTurno::empleadoId, // Criterio de agrupamiento: agrupamos por id de empleado
-                turno -> String.valueOf(turno.horas()) // Transformamos a String el valor de horas
+                RegistroTurno::empleadoId, // Criterio de agrupamiento
+                turno -> turno.horas() // Transformador para obtener las horas (puedes usar otro campo si lo deseas)
         );
 
-        // Mostrar los resultados
-        horasPorEmpleado.forEach((id, horas) -> System.out.println("ID: " + id + ", Horas: " + Arrays.toString(horas)));
+        // Mostrar las horas por empleado
+        horasPorEmpleado.forEach((id, horas) -> {
+            int totalHoras = horas.stream().mapToInt(Integer::intValue).sum(); // Sumar las horas
+            System.out.println("ID: " + id + ", Horas: " + horas + ", Total Horas: " + totalHoras);
+        });
+
+        // Agrupar por área y obtener una lista de empleados
+        Map<Area, List<Empleado>> empleadosPorArea = agruparPor(
+                getEmpleados(), // Lista de empleados
+                Empleado::area, // Criterio de agrupamiento: agrupar por área
+                empleado -> empleado // El transformador es el propio empleado
+        );
+
+        // Mostrar los empleados agrupados por área
+        empleadosPorArea.forEach((area, empleados) -> {
+            System.out.println("Área: " + area);
+            empleados.forEach(empleado -> System.out.println("\tEmpleado: " + empleado.nombre()));
+        });
 
     }
 
-    private static <T, K> Map<K, String[]> agruparPor(List<T> lista, Function<T, K> criterio,
-            Function<T, String> transformador) {
-        // Agrupamos por la clave proporcionada por el criterio
+    /**
+     * Agrupa datos de una lista por un filtro
+     * parametros = Lista, filtro, datos que se quieren obtener (Retornar)
+     * retorno = Map llave -> filtro : valor = datos que se quieren obtener
+     * (Retornar)
+     */
+    private static <T, K, R> Map<K, List<R>> agruparPor(List<T> lista, Function<T, K> criterio,
+            Function<T, R> transformador) {
         return lista.stream()
                 .collect(Collectors.groupingBy(
-                        criterio, // Clave de agrupamiento
-                        Collectors.mapping(transformador, Collectors.toList()) // Transformamos los elementos a String
-                ))
-                .entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey, // Clave del grupo
-                        entry -> entry.getValue().toArray(new String[0]) // Convertimos la lista a un array de Strings
-                ));
+                        criterio,
+                        Collectors.mapping(transformador, Collectors.toList())));
     }
-
-    // private static <T, K> Map<K, String[]> agruparPor(List<T> lista, Function<T,
-    // K> criterio,
-    // Function<T, String> transformador) {
-    // return lista.stream()
-    // .collect(Collectors.groupingBy(
-    // criterio,
-    // Collectors.mapping(transformador, Collectors.toList())))
-    // .entrySet().stream()
-    // .collect(Collectors.toMap(
-    // Map.Entry::getKey,
-    // entry -> entry.getValue().toArray(new String[0])));
-    // }
-
-    // private static <T, K> Map<K, List<T>> agruparPor(List<T> lista, Function<T,
-    // K> criterio) {
-    // return lista.stream()
-    // .collect(Collectors.groupingBy(criterio));
-    // }
 
     private static List<RegistroTurno> getTurnosSinAusencia(List<RegistroTurno> turnos) {
         return filtrarTurnos(turnos, TipoTurno.AUSENCIA);
@@ -87,7 +73,10 @@ public class Services {
         return turnos.stream()
                 .filter(t -> t.tipo() != tipoTurno)
                 .toList();
+    }
 
+    private static <T> void imprimirListaDatos(List<T> lista) {
+        lista.forEach(System.out::println);
     }
 
     private static List<Empleado> getEmpleados() {
