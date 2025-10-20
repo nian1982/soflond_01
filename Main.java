@@ -7,6 +7,9 @@ public class Main {
 
         // Services.test();
         Services.reporteHorastrabajadas();
+        Services.personalTurnosGuardia();
+        Services.calculadoraSalarioMensual("Ana Gómez");
+        Services.validadorTurnos(20);
     }
 
 

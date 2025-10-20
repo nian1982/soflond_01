@@ -1,16 +1,27 @@
 import java.util.List;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.stream.Collectors;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.time.LocalDate;
 
 public class Services {
 
+    private static final Map<TipoTurno, Double> FACTORES_DE_PAGO = new HashMap<>();
+
+    static {
+        FACTORES_DE_PAGO.put(TipoTurno.NOCHE, 1.5);
+        FACTORES_DE_PAGO.put(TipoTurno.GUARDIA, 2.0);
+        FACTORES_DE_PAGO.put(TipoTurno.DIA, 1.0);
+        FACTORES_DE_PAGO.put(TipoTurno.AUSENCIA, 0.0);
+    }
+
     public static void reporteHorastrabajadas() {
-        List<RegistroTurno> turnos = getTurnosSinAusencia(getTurnos());
-        Map<String, List<Integer>> horasPorEmpleado = agruparPor(
-                getTurnos(),
+        List<RegistroTurno> turnos = getTurnosSinAusencia(Common.getTurnos());
+        Map<String, List<Integer>> horasPorEmpleado = Common.agruparPor(
+                turnos,
                 RegistroTurno::empleadoId,
                 turno -> turno.horas());
 
@@ -22,48 +33,66 @@ public class Services {
 
     }
 
-    public static void test() {
-        // Agrupar por empleadoId y obtener una lista de horas
-        Map<String, List<Integer>> horasPorEmpleado = agruparPor(
-                getTurnos(), // Lista de turnos
-                RegistroTurno::empleadoId, // Criterio de agrupamiento
-                turno -> turno.horas() // Transformador para obtener las horas (puedes usar otro campo si lo deseas)
-        );
+    public static void personalTurnosGuardia() {
+        List<RegistroTurno> turnosGuardia = Common.filtrarLista(Common.getTurnos(), turno -> turno.tipo() == TipoTurno.GUARDIA);
 
-        // Mostrar las horas por empleado
-        horasPorEmpleado.forEach((id, horas) -> {
-            int totalHoras = horas.stream().mapToInt(Integer::intValue).sum(); // Sumar las horas
-            System.out.println("ID: " + id + ", Horas: " + horas + ", Total Horas: " + totalHoras);
-        });
+        List<String> empleadosConGuardiaIds = Common.obtenerValoresUnicos(turnosGuardia, RegistroTurno::empleadoId);    
+        
+        List<String> nombresGuardia = Common.getEmpleados().stream()
+                .filter(empleado -> empleadosConGuardiaIds.contains(empleado.id())) 
+                .map(Empleado::nombre)
+                .distinct()
+                .collect(Collectors.toList());
 
-        // Agrupar por área y obtener una lista de empleados
-        Map<Area, List<Empleado>> empleadosPorArea = agruparPor(
-                getEmpleados(), // Lista de empleados
-                Empleado::area, // Criterio de agrupamiento: agrupar por área
-                empleado -> empleado // El transformador es el propio empleado
-        );
-
-        // Mostrar los empleados agrupados por área
-        empleadosPorArea.forEach((area, empleados) -> {
-            System.out.println("Área: " + area);
-            empleados.forEach(empleado -> System.out.println("\tEmpleado: " + empleado.nombre()));
-        });
-
+        System.out.println("\n2. Personal con Turnos de Guardia:");
+        nombresGuardia.forEach(nombre -> System.out.println("Nombre: " + nombre));
     }
 
-    /**
-     * Agrupa datos de una lista por un filtro
-     * parametros = Lista, filtro, datos que se quieren obtener (Retornar)
-     * retorno = Map llave -> filtro : valor = datos que se quieren obtener
-     * (Retornar)
-     */
-    private static <T, K, R> Map<K, List<R>> agruparPor(List<T> lista, Function<T, K> criterio,
-            Function<T, R> transformador) {
-        return lista.stream()
-                .collect(Collectors.groupingBy(
-                        criterio,
-                        Collectors.mapping(transformador, Collectors.toList())));
+    public static void calculadoraSalarioMensual(String nombre) {
+        List<Empleado> empleados = Common.getEmpleados();
+
+        // Encontrar el empleado por nombre sin distinción de mayúsculas/minúsculas y sin espacios
+        Empleado empleado = Common.obtenerElemento(empleados, 
+                e -> e.nombre().trim().equalsIgnoreCase(nombre.trim()), 
+                "Empleado no encontrado");
+
+        List<RegistroTurno> turnos = Common.getTurnos();
+
+        // Calcular el salario de ese empleado
+        double salario = Services.calcularSalario(empleado, turnos);
+
+        // Imprimir el salario de ese empleado
+        System.out.println("\n3. Calculadora de Salario Mensual Genérica:");
+        System.out.println("El salario de " + empleado.nombre() + " es: " + salario);
     }
+
+    // Método para probar y validar los turnos
+    public static void validadorTurnos(int horas) {
+        List<RegistroTurno> turnos = Common.getTurnos(); // Obtener la lista de turnos
+
+        // Usar el validador de turnos largos
+        List<RegistroTurno> turnosLargos = turnos.stream()
+                .filter(validadorTurnosLargos(horas)) // Filtrar los turnos que exceden 10 horas
+                .toList(); // Convertir a lista
+        
+        System.out.println("\n4. Generador de Validadores de Turnos:");
+        turnosLargos.forEach(turno -> 
+            System.out.println("Fecha: " + turno.fecha() + ", Horas: " + turno.horas())
+        );
+    }
+
+    // Método principal para calcular el salario de un empleado
+    public static double calcularSalario(Empleado empleado, List<RegistroTurno> turnos) {
+        return turnos.stream()
+                     .filter(turno -> turno.empleadoId().equals(empleado.id()))  // Filtrar turnos del empleado
+                     .mapToDouble(turno -> turno.horas() * obtenerFactorDePago(turno.tipo())) // Multiplicar horas por el factor de pago
+                     .sum(); // Sumar el salario de todos los turnos
+    }
+
+    // Obtener el factor de pago según el tipo de turno
+    private static double obtenerFactorDePago(TipoTurno tipoTurno) {
+        return FACTORES_DE_PAGO.getOrDefault(tipoTurno, 0.0);
+    }   
 
     private static List<RegistroTurno> getTurnosSinAusencia(List<RegistroTurno> turnos) {
         return filtrarTurnos(turnos, TipoTurno.AUSENCIA);
@@ -75,48 +104,18 @@ public class Services {
                 .toList();
     }
 
-    private static <T> void imprimirListaDatos(List<T> lista) {
-        lista.forEach(System.out::println);
+    // Generador de validadores para turnos
+    private static Predicate<RegistroTurno> generarValidadorDeTurnos(int maxHoras) {
+        return turno -> turno.horas() > maxHoras;
     }
 
-    private static List<Empleado> getEmpleados() {
-        List<Empleado> personal = List.of(
-                new Empleado("E01", "Ana Gómez", Area.CARDIOLOGIA, 25.0),
-                new Empleado("E02", "Luis Vera", Area.CIRUGIA, 45.0),
-                new Empleado("E03", "Carlos Rivas", Area.PEDIATRIA, 28.0),
-                new Empleado("E04", "Juan Mora", Area.CARDIOLOGIA, 22.0),
-                new Empleado("E05", "Sofía Castro", Area.ONCOLOGIA, 35.0),
-                new Empleado("E06", "Miguel Peña", Area.URGENCIAS, 38.0),
-                new Empleado("E07", "Laura Díaz", Area.ADMINISTRACION, 18.0),
-                new Empleado("E08", "Fernando Gil", Area.RADIOLOGIA, 33.0),
-                new Empleado("E09", "Isabel Luna", Area.CIRUGIA, 48.0),
-                new Empleado("E10", "Pedro Navas", Area.PEDIATRIA, 29.0),
-                new Empleado("E11", "Valeria Sol", Area.URGENCIAS, 40.0),
-                new Empleado("E12", "Ricardo León", Area.CARDIOLOGIA, 26.5),
-                new Empleado("E13", "Mónica Marín", Area.ONCOLOGIA, 36.0),
-                new Empleado("E14", "Andrés Salas", Area.ADMINISTRACION, 19.5),
-                new Empleado("E15", "Gabriela Paz", Area.RADIOLOGIA, 34.5));
-
-        return personal;
+    // Validador específico para turnos largos (más de 10 horas)
+    private static Predicate<RegistroTurno> validadorTurnosLargos(int horas) {
+        return generarValidadorDeTurnos(horas); // El valor de 10 representa el límite de horas
     }
 
-    private static List<RegistroTurno> getTurnos() {
-        return List.of(
-                new RegistroTurno("E01", LocalDate.of(2024, 10, 1), TipoTurno.NOCHE, 12),
-                new RegistroTurno("E02", LocalDate.of(2024, 10, 1), TipoTurno.DIA, 8),
-                new RegistroTurno("E01", LocalDate.of(2024, 10, 2), TipoTurno.AUSENCIA, 0),
-                new RegistroTurno("E04", LocalDate.of(2024, 10, 2), TipoTurno.DIA, 8),
-                new RegistroTurno("E02", LocalDate.of(2024, 10, 3), TipoTurno.GUARDIA, 24),
-                new RegistroTurno("E01", LocalDate.of(2024, 10, 3), TipoTurno.NOCHE, 12),
-                new RegistroTurno("E04", LocalDate.of(2024, 10, 4), TipoTurno.NOCHE, 12),
-                new RegistroTurno("E01", LocalDate.of(2024, 10, 5), TipoTurno.DIA, 8),
-                new RegistroTurno("E02", LocalDate.of(2024, 10, 5), TipoTurno.DIA, 8),
-                new RegistroTurno("E04", LocalDate.of(2024, 10, 6), TipoTurno.AUSENCIA, 0),
-                new RegistroTurno("E01", LocalDate.of(2024, 10, 7), TipoTurno.NOCHE, 12),
-                new RegistroTurno("E02", LocalDate.of(2024, 10, 8), TipoTurno.GUARDIA, 24),
-                new RegistroTurno("E04", LocalDate.of(2024, 10, 8), TipoTurno.DIA, 8),
-                new RegistroTurno("E01", LocalDate.of(2024, 10, 9), TipoTurno.DIA, 8),
-                new RegistroTurno("E02", LocalDate.of(2024, 10, 10), TipoTurno.DIA, 8));
-    }
+    
+
+    
 
 }
